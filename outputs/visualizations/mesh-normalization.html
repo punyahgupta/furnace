@@ -1,0 +1,122 @@
+<div id="furnace-coordinates">
+  <style>
+    #furnace-coordinates { color:var(--foreground); --mesh:var(--viz-series-1); --cell:var(--viz-series-2); }
+    #furnace-coordinates .stages { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:calc(var(--font-size-base)*1.2); }
+    #furnace-coordinates .stage { min-width:0; }
+    #furnace-coordinates .drawing { width:100%; height:205px; display:block; }
+    #furnace-coordinates .labels { display:grid; gap:calc(var(--font-size-base)*.35); }
+    #furnace-coordinates .section { margin-top:calc(var(--font-size-base)*1.4); }
+    #furnace-coordinates .legend { display:flex; gap:calc(var(--font-size-base)*1.1); flex-wrap:wrap; margin-top:calc(var(--font-size-base)*.7); }
+    #furnace-coordinates .key { display:inline-block; width:14px; height:3px; vertical-align:middle; margin-right:6px; background:var(--mesh); }
+    #furnace-coordinates .center-key { width:8px; height:8px; border-radius:50%; background:var(--cell); }
+    #furnace-coordinates .slice { width:100%; height:285px; display:block; }
+    #furnace-coordinates svg text { fill:var(--foreground); font:inherit; }
+    #furnace-coordinates svg .secondary { fill:var(--muted-foreground); }
+    @media(max-width:600px) {
+      #furnace-coordinates .stages { grid-template-columns:1fr; }
+      #furnace-coordinates .stage { display:grid; grid-template-columns:140px minmax(0,1fr); gap:16px; align-items:center; }
+      #furnace-coordinates .drawing { height:165px; }
+    }
+  </style>
+  <div class="stages">
+    <section class="stage">
+      <svg class="drawing" data-stage="original" role="img" aria-label="Original cube from minus one to one on all axes, centered on the coordinate origin."></svg>
+      <div class="labels"><h3>1. Imported mesh</h3><div>Minimum: <code>[-1, -1, -1]</code></div><div>Maximum: <code>[1, 1, 1]</code></div><div class="text-small">Move every vertex by <code>[+1, +1, +1]</code> →</div></div>
+    </section>
+    <section class="stage">
+      <svg class="drawing" data-stage="normalized" role="img" aria-label="Normalized cube from zero to two on all axes. Its minimum corner is at the origin."></svg>
+      <div class="labels"><h3>2. Normalized mesh</h3><div>Minimum: <code>[0, 0, 0]</code></div><div>Maximum: <code>[2, 2, 2]</code></div><div class="text-small">Same 2 × 2 × 2 dimensions.<br>Voxelize with pitch 1 →</div></div>
+    </section>
+    <section class="stage">
+      <svg class="drawing" data-stage="voxels" role="img" aria-label="Three by three by three filled voxel grid. The highlighted first cell is centered at the origin and extends half a unit in each direction."></svg>
+      <div class="labels"><h3>3. Filled voxel grid</h3><div>Grid: <code>3 × 3 × 3</code></div><div>Cell edges: −0.5 to 2.5 on each axis</div><div><code>voxels.translation</code><br><code>= [0, 0, 0]</code></div></div>
+    </section>
+  </div>
+  <div class="section"><h3>Close-up: x–z slice through y = 0</h3><div class="text-small">Voxel centers at 0, 1, 2 · pitch = 1 model unit</div></div>
+  <svg class="slice" role="img" aria-label="Nine cells in an x-z slice. The normalized mesh spans zero to two. Voxel boxes span minus half to two and a half. The first cell center at zero, zero, zero is labeled voxels.translation."></svg>
+  <div class="legend text-small"><span><i class="key"></i>Normalized mesh boundary</span><span><i class="key center-key"></i>First voxel center</span><span>Thin lines: voxel cell edges</span></div>
+  <script>
+    (() => {
+      const root = document.getElementById('furnace-coordinates');
+      const ns = 'http://www.w3.org/2000/svg';
+      function node(parent, tag, attrs, value) {
+        const n = document.createElementNS(ns, tag);
+        Object.entries(attrs).forEach(([k,v]) => n.setAttribute(k,v));
+        if (value !== undefined) n.textContent = value;
+        parent.appendChild(n); return n;
+      }
+      const edge = 'color-mix(in srgb,var(--foreground) 32%,var(--background))';
+      const axis = 'color-mix(in srgb,var(--foreground) 55%,var(--background))';
+      function line(svg,a,b,stroke,width=1,extra={}) { node(svg,'line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke,'stroke-width':width,...extra}); }
+      function drawStage(svg) {
+        svg.replaceChildren();
+        const w=svg.clientWidth, h=svg.clientHeight;
+        svg.setAttribute('viewBox',`0 0 ${w} ${h}`);
+        const stage=svg.dataset.stage;
+        const s=Math.min(w/5.4,h/4.8);
+        const ox=w*.41, oy=h*.72;
+        const p=([x,y,z])=>[ox+s*(x-.65*y),oy+s*(.3*x+.3*y-z)];
+        for(const [v,t] of [[[2.8,0,0],'x'],[[0,2.8,0],'y'],[[0,0,2.8],'z']]) {
+          line(svg,p([0,0,0]),p(v),axis);
+          const a=p(v); node(svg,'text',{x:a[0]+4,y:a[1]+2},t);
+        }
+        function cube(lo,hi,color,width=1) {
+          for(let a=0;a<3;a++) for(let b=0;b<2;b++) for(let c=0;c<2;c++) {
+            const u=[lo,lo,lo],v=[lo,lo,lo],others=[0,1,2].filter(i=>i!==a);
+            u[others[0]]=v[others[0]]=b?hi:lo;
+            u[others[1]]=v[others[1]]=c?hi:lo;
+            v[a]=hi; line(svg,p(u),p(v),color,width);
+          }
+        }
+        if(stage==='original') cube(-1,1,'var(--mesh)',1.6);
+        else if(stage==='normalized') cube(0,2,'var(--mesh)',1.6);
+        else {
+          cube(-.5,2.5,edge);
+          for(let a=0;a<3;a++) for(const plane of [-.5,2.5]) for(const t of [.5,1.5]) {
+            const others=[0,1,2].filter(i=>i!==a);
+            for(const along of others) {
+              const u=[0,0,0],v=[0,0,0],fixed=others.find(i=>i!==along);
+              u[a]=v[a]=plane;u[fixed]=v[fixed]=t;u[along]=-.5;v[along]=2.5;
+              line(svg,p(u),p(v),edge);
+            }
+          }
+          cube(0,2,'var(--mesh)',1.4);
+          cube(-.5,.5,'var(--cell)',1.4);
+          for(let x=0;x<3;x++) for(let y=0;y<3;y++) for(let z=0;z<3;z++) {
+            const c=p([x,y,z]);node(svg,'circle',{cx:c[0],cy:c[1],r:2,fill:axis});
+          }
+        }
+        const highlight=p(stage==='original'?[-1,-1,-1]:[0,0,0]);
+        node(svg,'circle',{cx:highlight[0],cy:highlight[1],r:4,fill:'var(--cell)'});
+      }
+      function drawSlice() {
+        const svg=root.querySelector('.slice');svg.replaceChildren();
+        const w=svg.clientWidth,h=svg.clientHeight;svg.setAttribute('viewBox',`0 0 ${w} ${h}`);
+        const s=Math.min(62,(w-75)/3),left=(w-3*s)/2,top=15;
+        const p=(x,z)=>[left+(x+.5)*s,top+(2.5-z)*s];
+        const lower=p(-.5,-.5),upper=p(-.5,2.5);
+        node(svg,'rect',{x:left,y:top,width:3*s,height:3*s,fill:'none',stroke:edge});
+        const f=p(-.5,.5);
+        node(svg,'rect',{x:f[0],y:f[1],width:s,height:s,fill:'color-mix(in srgb,var(--cell) 14%,transparent)',stroke:'none'});
+        for(const t of [.5,1.5]) {line(svg,p(t,-.5),p(t,2.5),edge);line(svg,p(-.5,t),p(2.5,t),edge);}
+        const a=p(0,2);node(svg,'rect',{x:a[0],y:a[1],width:2*s,height:2*s,fill:'none',stroke:'var(--mesh)','stroke-width':2.5});
+        for(let x=0;x<3;x++)for(let z=0;z<3;z++) {
+          const c=p(x,z);node(svg,'circle',{cx:c[0],cy:c[1],r:x===0&&z===0?5:3,fill:x===0&&z===0?'var(--cell)':'var(--foreground)'});
+        }
+        for(const t of [0,1,2]) {
+          const bx=p(t,-.5),lz=p(-.5,t);
+          node(svg,'text',{x:bx[0],y:lower[1]+19,'text-anchor':'middle'},t);
+          node(svg,'text',{x:lz[0]-12,y:lz[1]+4,'text-anchor':'end'},t);
+        }
+        node(svg,'text',{x:left+3*s+13,y:lower[1]+19},'x');
+        node(svg,'text',{x:left-12,y:top-2,'text-anchor':'end'},'z');
+        const origin=p(0,0),baseline=lower[1]+46;
+        line(svg,[origin[0],origin[1]+7],[origin[0],baseline-15],'var(--cell)',1.3);
+        node(svg,'text',{x:w/2,y:baseline,'text-anchor':'middle'},'First voxel center [0, 0, 0]');
+        node(svg,'text',{x:w/2,y:baseline+21,'text-anchor':'middle'},'voxels.translation = [0, 0, 0]');
+      }
+      const redraw=()=>{root.querySelectorAll('.drawing').forEach(drawStage);drawSlice();};
+      new ResizeObserver(redraw).observe(root);redraw();
+    })();
+  </script>
+</div>
